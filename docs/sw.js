@@ -1,6 +1,6 @@
 // オフラインでも開けるよう、アプリ本体をキャッシュする。
 // アプリを更新したら VERSION を上げる。
-const VERSION = 'rb-v2';
+const VERSION = 'rb-v3';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

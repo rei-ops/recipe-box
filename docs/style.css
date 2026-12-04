@@ -151,3 +151,52 @@ dialog .row { margin-top: 0; }
 .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: sp .7s linear infinite; vertical-align: -2px; margin-right: 6px; }
 @keyframes sp { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: 2s !important; } }
+
+/* 人数 */
+.ing-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 32px 0 6px; }
+.ing-h h2 { margin: 0; }
+.serv { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; }
+.serv button { width: 44px; height: 40px; border: 0; background: none; font-size: 20px; line-height: 1; border-radius: 999px; }
+.serv button:active { background: var(--soft); }
+.serv b { min-width: 64px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.scale-note { font-size: 13px; color: var(--sub); margin: 4px 0 2px; }
+.scale-note button { border: 0; background: none; padding: 4px 0 4px 6px; font-size: 13px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.ing .q.scaled { color: var(--accent); font-weight: 600; }
+.shop-add { margin-top: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.shop-add svg, .cart svg { stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.shop-add svg { width: 20px; height: 20px; }
+
+/* タイマー */
+.tm { display: inline-flex; align-items: center; gap: 3px; margin: 0 2px; padding: 1px 8px 1px 6px; border: 1px solid var(--accent); border-radius: 999px; background: none; color: var(--accent); font-size: inherit; line-height: 1.5; font-weight: 600; vertical-align: baseline; }
+.tm svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+.steps li.done .tm { color: var(--sub); border-color: var(--line); }
+#timers { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; flex-direction: column; gap: 6px; padding: 0 max(12px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 12px) max(12px, env(safe-area-inset-left)); pointer-events: none; max-width: 640px; margin: 0 auto; }
+.tmr { pointer-events: auto; display: flex; align-items: center; gap: 10px; background: var(--ink); color: var(--bg); border-radius: 14px; padding: 6px 6px 6px 16px; box-shadow: 0 4px 16px #0003; }
+.tmr .tl { flex: 1; font-size: 13px; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .8; }
+.tmr b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.tmr .x { min-width: 44px; height: 40px; border: 0; border-radius: 10px; background: none; color: inherit; font-size: 18px; }
+.tmr.ring { background: var(--accent); color: #fff; animation: ring 1s ease-in-out infinite; }
+.tmr.ring .x { background: #fff; color: #141414; font-size: 13px; font-weight: 700; padding: 0 14px; }
+@keyframes ring { 50% { opacity: .75; } }
+body.has-timers #app { padding-bottom: calc(env(safe-area-inset-bottom) + 110px); }
+body.has-timers .toast { bottom: calc(env(safe-area-inset-bottom) + 90px); }
+
+/* 作った記録 */
+.cooked { display: flex; align-items: center; gap: 14px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 13px; color: var(--sub); }
+.cooked .btn { min-width: 128px; }
+
+/* 買い物リスト */
+.cart { position: relative; }
+.cart i { position: absolute; top: 4px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font: 700 11px/18px sans-serif; text-align: center; }
+.sh-g { margin-top: 20px; }
+.sh-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 700; padding-bottom: 4px; }
+.sh-h a { text-decoration: none; }
+.sh-h button { border: 0; background: none; font-size: 13px; color: var(--sub); padding: 6px 0; flex: none; }
+.sh { list-style: none; margin: 0; padding: 0; }
+.sh li { display: flex; align-items: center; gap: 12px; min-height: 50px; border-bottom: 1px solid var(--line); cursor: pointer; user-select: none; }
+.sh .ck { width: 22px; height: 22px; border: 1.5px solid var(--sub); border-radius: 6px; flex: none; display: grid; place-items: center; }
+.sh .n { flex: 1; }
+.sh li.done .n { color: var(--sub); text-decoration: line-through; text-decoration-color: var(--accent); }
+.sh li.done .ck { background: var(--accent); border-color: var(--accent); }
+.sh li.done .ck::after { content: ""; width: 10px; height: 5px; border: solid var(--on-accent); border-width: 0 0 2px 2px; rotate: -45deg; translate: 0 -1px; }
+.sh .x { width: 44px; height: 44px; border: 0; background: none; color: var(--sub); font-size: 18px; flex: none; }

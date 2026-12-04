@@ -40,11 +40,30 @@ const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const mins = m => !m ? '' : m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? (m % 60) + '分' : ''}` : `${m}分`;
 const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
+const ytId = u => (String(u || '').match(/(?:youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?(?:.*&)?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/) || [])[1] || '';
+const ts = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+// 保存できる形の動画情報か確かめる
+function okVideo(v) {
+  if (!v || typeof v !== 'object') return null;
+  if (v.type === 'youtube' && /^[\w-]{11}$/.test(v.src)) return { type: 'youtube', src: v.src };
+  if ((v.type === 'mp4' || v.type === 'link') && safeUrl(v.src)) return { type: v.type, src: v.src };
+  return null;
+}
+// 編集画面で入力された URL から動画情報を作る
+function parseVideo(u) {
+  u = String(u || '').trim();
+  const id = ytId(u);
+  if (id) return { type: 'youtube', src: id };
+  if (!safeUrl(u)) return null;
+  return { type: /\.mp4(\?|#|$)/i.test(u) ? 'mp4' : 'link', src: u };
+}
+const videoUrl = v => !v ? '' : v.type === 'youtube' ? `https://www.youtube.com/watch?v=${v.src}` : v.src;
 const findUrl = s => (String(s || '').match(/https?:\/\/[^\s"'<>]+/) || [])[0] || '';
 
 const I = {
   gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
 };
 
@@ -121,6 +140,7 @@ async function importUrl(raw) {
       id: uid(), url: d.url || url, site: d.site || host(url), title: d.title || host(url) || '無題のレシピ',
       description: d.description || '', image, yield: d.yield || '', minutes: d.minutes || 0,
       ingredients: d.ingredients || [], steps: d.steps || [], tags: [], memo: '',
+      video: okVideo(d.video), stepTimes: Array.isArray(d.stepTimes) ? d.stepTimes : [],
       status: !d.found ? 'none' : d.partial ? 'partial' : '', createdAt: now, updatedAt: now,
     };
     await db.put(r);
@@ -152,7 +172,7 @@ function listItems() {
   if (!list.length) return `<div class="empty">見つかりませんでした</div>`;
   return `<ul class="list">${list.map(r => `<li><a href="#/r/${h(r.id)}">
     ${r.image ? `<img class="thumb" src="${h(r.image)}" alt="" loading="lazy">` : `<span class="thumb">${h(r.title.slice(0, 1))}</span>`}
-    <div><div class="t">${h(r.title)}</div><div class="m">${h([r.site, mins(r.minutes), r.tags.join('・')].filter(Boolean).join(' · '))}</div></div>
+    <div><div class="t">${h(r.title)}</div><div class="m">${h([r.site, mins(r.minutes), r.video ? '動画' : '', r.tags.join('・')].filter(Boolean).join(' · '))}</div></div>
   </a></li>`).join('')}</ul>`;
 }
 
@@ -214,16 +234,26 @@ document.addEventListener('visibilitychange', () => { if (wantWake && document.v
 function detail(r) {
   const done = state.done[r.id] ||= { i: new Set(), s: new Set() };
   const src = safeUrl(r.url);
+  const v = okVideo(r.video);
+  const playable = v && v.type !== 'link';
+  const yt = v && v.type === 'youtube';
   const note = r.status === 'partial'
     ? '会員限定のページのため、見えている部分だけを取り込みました。続きは元のページを開いて確認し、「編集」から追加できます。'
+    : r.status === 'none' && yt ? '動画の説明欄を表示しています。材料や手順は「編集」から書き足せます。'
     : r.status === 'none' ? '材料と手順を読み取れませんでした。「編集」から書き足せます。' : '';
+  const poster = r.image ? `<img src="${h(r.image)}" alt="">` : '';
+  const media = !v ? (r.image ? `<img class="hero" src="${h(r.image)}" alt="">` : '')
+    : v.type === 'link'
+      ? `<a class="hero media" href="${h(v.src)}" target="_blank" rel="noopener">${poster}<span class="play">${I.play}元のページで動画を見る</span></a>`
+      : `<div class="hero media" id="media"><button class="play-btn" id="play" aria-label="動画を再生">${poster}<span class="play">${I.play}動画を再生</span></button></div>`;
+  const times = playable && Array.isArray(r.stepTimes) && r.stepTimes.length === r.steps.length ? r.stepTimes : [];
   app.innerHTML = `
     <div class="bar"><a class="icon" href="#/" aria-label="戻る">${I.back}</a><span class="grow"></span><a class="text-btn" href="#/edit/${h(r.id)}">編集</a></div>
-    ${r.image ? `<img class="hero" src="${h(r.image)}" alt="">` : ''}
+    ${media}
     <h1 class="title">${h(r.title)}</h1>
     <div class="meta">${src ? `<a href="${h(src)}" target="_blank" rel="noopener">${h(r.site || host(src))}</a>` : ''}${r.yield ? `<span>${h(r.yield)}</span>` : ''}${r.minutes ? `<span>${mins(r.minutes)}</span>` : ''}</div>
     ${r.tags.length ? `<div class="tags">${r.tags.map(t => `<span>${h(t)}</span>`).join('')}</div>` : ''}
-    ${r.description ? `<p class="desc">${h(r.description)}</p>` : ''}
+    ${r.description ? `<p class="desc ${r.status === 'none' && yt ? 'open' : ''}">${h(r.description)}</p>` : ''}
     ${note ? `<p class="note">${note}${src ? ` <a href="${h(src)}" target="_blank" rel="noopener">元のページ</a>` : ''}</p>` : ''}
     ${r.ingredients.length ? `<h2>材料${r.yield ? `<small>${h(r.yield)}</small>` : ''}</h2><ul class="ing">${r.ingredients.map((s, i) => {
       if (isHead(s)) return `<li class="head">${h(s)}</li>`;
@@ -232,7 +262,7 @@ function detail(r) {
     }).join('')}</ul>` : ''}
     ${r.steps.length ? `<h2>作り方</h2><ol class="steps">${r.steps.map((s, i) => /^■/.test(s)
       ? `<li class="sec">${h(s.replace(/^■\s*/, ''))}</li>`
-      : `<li data-s="${i}" class="${done.s.has(i) ? 'done' : ''}">${h(s)}</li>`).join('')}</ol>` : ''}
+      : `<li data-s="${i}" class="${done.s.has(i) ? 'done' : ''}"><div>${h(s)}${Number.isFinite(times[i]) ? `<button class="seek" data-t="${times[i]}">${I.play}${ts(times[i])} から再生</button>` : ''}</div></li>`).join('')}</ol>` : ''}
     ${r.memo ? `<h2>メモ</h2><p class="memo">${h(r.memo)}</p>` : ''}
     ${'wakeLock' in navigator ? `<label class="switch">作っている間、画面を消さない<input type="checkbox" id="wake" ${wantWake ? 'checked' : ''}></label>` : ''}
     ${src ? `<div class="row"><a class="btn ghost wide" style="display:grid;place-items:center;text-decoration:none" href="${h(src)}" target="_blank" rel="noopener">元のページを開く</a></div>` : ''}`;
@@ -243,6 +273,34 @@ function detail(r) {
   app.querySelectorAll('[data-s]').forEach(li => li.onclick = () => {
     const i = +li.dataset.s; done.s.has(i) ? done.s.delete(i) : done.s.add(i); li.classList.toggle('done');
   });
+  // 動画の再生 (押されるまで読み込まない)
+  const box = $('#media');
+  const playAt = (sec = 0) => {
+    if (!box) return;
+    if (yt) {
+      box.style.aspectRatio = '16 / 9';
+      box.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${h(v.src)}?autoplay=1&playsinline=1&rel=0&start=${Math.floor(sec)}" title="動画" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+    } else {
+      let vid = box.querySelector('video');
+      if (!vid) {
+        box.innerHTML = '';
+        vid = document.createElement('video');
+        Object.assign(vid, { controls: true, playsInline: true, preload: 'metadata', src: v.src });
+        if (r.image) vid.poster = r.image;
+        vid.onerror = () => {
+          box.innerHTML = `<a class="play-btn" href="${h(r.url || v.src)}" target="_blank" rel="noopener">${poster}<span class="play">${I.play}元のページで動画を見る</span></a>`;
+          toast('ここでは再生できませんでした');
+        };
+        box.appendChild(vid);
+      }
+      const go = () => { vid.currentTime = sec; vid.play().catch(() => {}); };
+      vid.readyState >= 1 ? go() : vid.addEventListener('loadedmetadata', go, { once: true });
+    }
+    if (box.getBoundingClientRect().top < 0) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const pb = $('#play');
+  if (pb) pb.onclick = () => playAt(0);
+  app.querySelectorAll('.seek').forEach(b => b.onclick = e => { e.stopPropagation(); playAt(+b.dataset.t); });
   const desc = app.querySelector('.desc');
   if (desc) desc.onclick = () => desc.classList.toggle('open');
   const w = $('#wake');
@@ -273,6 +331,7 @@ function edit(r) {
       <label class="l" for="memo">メモ</label><textarea class="field" id="memo" rows="3" placeholder="次は砂糖を控えめに">${h(r.memo)}</textarea>
       <label class="l" for="desc">説明</label><textarea class="field" id="desc" rows="3">${h(r.description)}</textarea>
       <label class="l" for="src">元のページの URL</label><input class="field" id="src" type="url" inputmode="url" value="${h(r.url)}">
+      <label class="l" for="vid">動画の URL (YouTube など)</label><input class="field" id="vid" type="url" inputmode="url" value="${h(videoUrl(okVideo(r.video)))}">
       ${isNew ? '' : '<div class="row"><button type="button" class="btn danger" id="del">このレシピを削除</button></div>'}
     </form>`;
 
@@ -287,10 +346,15 @@ function edit(r) {
     const title = $('#title').value.trim();
     if (!title) { $('#title').focus(); toast('料理名を入力してください'); return; }
     const url = safeUrl($('#src').value.trim());
+    const video = parseVideo($('#vid').value);
+    const steps = lines($('#steps').value);
+    // 手順の数か動画が変わったら、手順ごとの再生位置は使えない
+    const keepTimes = Array.isArray(r.stepTimes) && r.stepTimes.length === steps.length && videoUrl(video) === videoUrl(okVideo(r.video));
     Object.assign(r, {
+      video, stepTimes: keepTimes ? r.stepTimes : [],
       title, image, url, site: url ? (r.url === url && r.site ? r.site : host(url)) : '',
       yield: $('#yield').value.trim(), minutes: Math.max(0, parseInt($('#min').value, 10) || 0),
-      ingredients: lines($('#ing').value), steps: lines($('#steps').value),
+      ingredients: lines($('#ing').value), steps,
       tags: [...new Set($('#tags').value.split(/[\s,、　]+/).filter(Boolean))],
       memo: $('#memo').value.trim(), description: $('#desc').value.trim(), status: '', updatedAt: Date.now(),
     });
@@ -359,7 +423,8 @@ async function settings() {
       let n = 0;
       for (const x of list) {
         if (!x || !x.id || !x.title) continue;
-        const r = { url: '', site: '', description: '', image: '', yield: '', minutes: 0, ingredients: [], steps: [], tags: [], memo: '', status: '', createdAt: Date.now(), updatedAt: 0, ...x };
+        const r = { url: '', site: '', description: '', image: '', yield: '', minutes: 0, ingredients: [], steps: [], tags: [], memo: '', status: '', video: null, stepTimes: [], createdAt: Date.now(), updatedAt: 0, ...x };
+        r.video = okVideo(r.video);
         const cur = recipes.find(y => y.id === r.id);
         if (cur && (cur.updatedAt || 0) >= (r.updatedAt || 0)) continue;
         await db.put(r);

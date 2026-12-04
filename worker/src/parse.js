@@ -67,29 +67,34 @@ function asList(v) {
   return Array.isArray(v) ? v : [v];
 }
 
+// 手順の文章と、手順ごとの動画の再生位置 (秒, なければ null) を返す
 function instructions(v) {
   const steps = [];
+  const times = [];
+  const push = (t, sec = null) => { steps.push(t); times.push(sec); };
   const walk = (x, depth = 0) => {
     if (x == null || depth > 5) return;
     if (typeof x === 'string') {
       // 1つの文字列にまとめられている場合は改行や番号で分割
       clean(x).split(/\n+|\s(?=\d{1,2}[.．、)](?!\d))/).map(s => s.replace(/^\d{1,2}[.．、)]\s*/, '').trim())
-        .filter(Boolean).forEach(s => steps.push(s));
+        .filter(Boolean).forEach(s => push(s));
       return;
     }
     if (Array.isArray(x)) { x.forEach(i => walk(i, depth + 1)); return; }
     if (typeof x === 'object') {
       if (types(x).some(t => /HowToSection/i.test(t)) || x.itemListElement) {
-        if (x.name) steps.push('■ ' + clean(x.name));
+        if (x.name) push('■ ' + clean(x.name));
         walk(x.itemListElement, depth + 1);
         return;
       }
       const t = clean(x.text || x.name || x.description || '');
-      if (t) steps.push(t);
+      const clip = Array.isArray(x.video) ? x.video[0] : x.video;
+      const sec = clip && Number.isFinite(+clip.startOffset) ? +clip.startOffset : null;
+      if (t) push(t, sec);
     }
   };
   walk(v);
-  return steps;
+  return { steps, times };
 }
 
 // ISO 8601 の期間 (PT1H30M など) を分に
@@ -142,6 +147,51 @@ function absolute(u, base) {
   try { return new URL(u, base).href; } catch { return ''; }
 }
 
+const YT = /(?:youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?(?:.*&)?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/;
+export const youtubeId = u => (String(u || '').match(YT) || [])[1] || '';
+
+function ogVideo(html) {
+  const tags = html.match(/<meta\b[^>]*>/gi) || [];
+  const out = { url: '', type: '' };
+  for (const t of tags) {
+    const k = (attr(t, 'property') || attr(t, 'name')).toLowerCase();
+    const c = attr(t, 'content').trim();
+    if (!c) continue;
+    if (!out.url && /^(og:video(:secure_url|:url)?|twitter:player)$/.test(k)) out.url = c;
+    if (!out.type && k === 'og:video:type') out.type = c.toLowerCase();
+  }
+  return out;
+}
+
+// 再生できる動画を探す。
+//   youtube: 埋め込みで再生 / mp4: そのまま再生 / link: 元のページで見る
+function videoInfo(html, r, pageUrl, og) {
+  const vids = asList(r.video).filter(v => v && typeof v === 'object' && !types(v).some(t => /Clip/i.test(t)));
+  const cands = [pageUrl, og.url, ...vids.flatMap(v => [v.embedUrl, v.contentUrl, v.url])].filter(Boolean).map(u => absolute(u, pageUrl));
+  for (const u of cands) {
+    const id = youtubeId(u);
+    if (id) return { type: 'youtube', src: id };
+  }
+  for (const u of cands) {
+    if (/^https:\/\/[^?#]+\.mp4(\?|#|$)/i.test(u) || (u === absolute(og.url, pageUrl) && og.type === 'video/mp4' && u.startsWith('https://'))) {
+      return { type: 'mp4', src: u };
+    }
+  }
+  // 動画はあるが直接再生できない (デリッシュキッチンなど)
+  const hasVideo = vids.length > 0 || og.url ||
+    asList(r.recipeInstructions).some(s => s && typeof s === 'object' && /video/i.test(String(s.url || ''))) ||
+    /レシピ動画/.test(String(r.name || '') + String(r.description || ''));
+  return hasVideo ? { type: 'link', src: pageUrl } : null;
+}
+
+// YouTube の説明欄 (省略されていない全文)
+function youtubeDescription(html, pageUrl) {
+  if (!youtubeId(pageUrl)) return '';
+  const m = html.match(/"shortDescription":("(?:[^"\\]|\\.)*")/);
+  if (!m) return '';
+  try { return JSON.parse(m[1]).trim().slice(0, 5000); } catch { return ''; }
+}
+
 export function parseRecipe(html, pageUrl) {
   let recipe = null;
   const scripts = html.matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi);
@@ -159,11 +209,11 @@ export function parseRecipe(html, pageUrl) {
 
   const r = recipe || {};
   let ingredients = asList(r.recipeIngredient || r.ingredients).map(clean).filter(Boolean);
-  let steps = instructions(r.recipeInstructions);
+  let { steps, times: stepTimes } = instructions(r.recipeInstructions);
 
   if (!ingredients.length) ingredients = microdata(html, 'recipeIngredient');
   if (!ingredients.length) ingredients = microdata(html, 'ingredients');
-  if (!steps.length) steps = microdata(html, 'recipeInstructions');
+  if (!steps.length) { steps = microdata(html, 'recipeInstructions'); stepTimes = []; }
 
   // クックパッド形式 (JSON-LD なし): <li id="ingredient_..."><span>名前</span><bdi>分量</bdi>
   if (!ingredients.length) {
@@ -179,6 +229,8 @@ export function parseRecipe(html, pageUrl) {
       if (t) steps.push(t);
     }
   }
+  if (stepTimes.length !== steps.length || !stepTimes.some(t => t != null)) stepTimes = [];
+
   // 会員限定で一部しか見えないページ
   const partial = /mise-icon-locked|あと\d+(?:点|ステップ)あります/.test(html);
 
@@ -188,12 +240,14 @@ export function parseRecipe(html, pageUrl) {
     found: Boolean(recipe) || ingredients.length > 0,
     partial,
     title: clean(r.name) || clean(ogTitle) || titleTag,
-    description: clean(r.description) || clean(ogDesc),
+    description: clean(r.description) || youtubeDescription(html, pageUrl) || clean(ogDesc),
     image: absolute(imageUrl(r.image) || ogImage, pageUrl),
     yield: yieldText(r.recipeYield),
     minutes: total || 0,
     ingredients: ingredients.slice(0, 200),
     steps: steps.slice(0, 200),
+    stepTimes: stepTimes.slice(0, 200),
+    video: videoInfo(html, r, pageUrl, ogVideo(html)),
     site: clean(siteName),
     url: pageUrl,
   };

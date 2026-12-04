@@ -35,6 +35,7 @@ for (const u of urls) {
   const r = await call('/recipe', u);
   if (r.error) { console.log('✗', u, r.error); continue; }
   console.log(`${r.found ? '✓' : '△'} ${u}\n   ${r.title} | ${r.yield} | ${r.minutes}分 | 材料${r.ingredients.length} 手順${r.steps.length} | 画像${r.image ? 'あり' : 'なし'}`);
+  console.log('   動画:', JSON.stringify(r.video), '再生位置:', r.stepTimes.slice(0, 4).join(','));
   console.log('   材料例:', r.ingredients.slice(0, 3).join(' / '));
   console.log('   手順例:', (r.steps[0] || '').slice(0, 60));
 }

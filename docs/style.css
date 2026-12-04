@@ -88,6 +88,16 @@ textarea.field { min-height: 120px; resize: vertical; line-height: 1.7; }
 /* 詳細 */
 .hero { width: calc(100% + 40px); margin: 4px -20px 0; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--soft); }
 @media (min-width: 600px) { .hero { width: 100%; margin: 4px 0 0; border-radius: var(--r); } }
+/* 動画 */
+.media { position: relative; display: block; overflow: hidden; background: #000; max-height: 75vh; text-decoration: none; }
+.media img, .media video, .media iframe { width: 100%; height: 100%; display: block; border: 0; object-fit: cover; }
+.media video, .media iframe { object-fit: contain; background: #000; }
+.play-btn { all: unset; display: block; width: 100%; height: 100%; cursor: pointer; position: relative; background: var(--soft); }
+.play { position: absolute; left: 16px; bottom: 16px; display: flex; align-items: center; gap: 6px; background: #fff; color: #141414; border-radius: 999px; padding: 9px 16px 9px 12px; font-size: 13px; font-weight: 700; box-shadow: 0 2px 10px #0003; }
+.play svg, .seek svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
+.media:active .play, .play-btn:focus-visible .play { background: var(--accent); color: #fff; }
+.seek { display: flex; align-items: center; gap: 4px; margin-top: 8px; min-height: 36px; padding: 0 12px 0 8px; border: 1px solid var(--line); border-radius: 999px; background: none; font-size: 13px; color: var(--ink); text-decoration: none; }
+.steps li.done .seek { text-decoration: none; }
 .title { font-size: 28px; line-height: 1.25; margin: 20px 0 8px; text-wrap: balance; }
 .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--sub); }
 .meta a { color: var(--sub); }

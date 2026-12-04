@@ -1,0 +1,9 @@
+name = "recipe-box-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# アプリを置く URL (例: https://<ユーザー名>.github.io) をカンマ区切りで。
+# 空なら全オリジンを許可。デプロイ時に --var で渡す:
+#   npx wrangler deploy --var ALLOWED_ORIGINS:https://<ユーザー名>.github.io
+[vars]
+ALLOWED_ORIGINS = ""

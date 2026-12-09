@@ -1,9 +1,12 @@
 // レシピ取り込み用の Cloudflare Worker
 //   GET /recipe?url=<レシピページ>  → 解析済みレシピ (JSON)
 //   GET /img?url=<画像URL>          → 画像そのもの (アプリ側で縮小して端末に保存)
+//   GET /line-stickers?author=<番号> → LINE STORE の作者のスタンプ一覧 (JSON)
+//   GET /suzuri?user=<ショップID>     → SUZURI のデザイン一覧 (JSON・SUZURI_TOKEN が必要)
 // 生の HTML は返さないので、汎用プロキシとしては使えない。
 
 import { parseRecipe } from './parse.js';
+import { handleLine, handleSuzuri } from './shops.js';
 
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const MAX_HTML = 4 * 1024 * 1024;
@@ -102,6 +105,14 @@ export default {
     if (!origin) return json({ error: 'forbidden' }, 403, origin);
 
     const { pathname, searchParams } = new URL(req.url);
+    // 作品の一覧（URL ではなく、作者の番号・ショップのIDを受けとる）
+    try {
+      const j = (body, status) => json(body, status, origin);
+      if (pathname === '/line-stickers') return await handleLine(searchParams.get('author'), j);
+      if (pathname === '/suzuri') return await handleSuzuri(searchParams.get('user'), env, j);
+    } catch (e) {
+      return json({ error: '読み込みに失敗しました' }, 502, origin);
+    }
     const target = targetUrl(searchParams.get('url') || '');
     if (pathname === '/' ) return json({ ok: true }, 200, origin);
     if (!target) return json({ error: 'URL が正しくありません' }, 400, origin);

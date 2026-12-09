@@ -37,6 +37,11 @@ node test/dev-server.mjs
    npx wrangler deploy --var ALLOWED_ORIGINS:https://<GitHubユーザー名>.github.io
    ```
    表示された `https://recipe-box-api.<サブドメイン>.workers.dev` を控える。
+   作品一覧の取りこみ（`/suzuri`・`/line-stickers`）も同じ Worker が受けもつ。
+   SUZURI は公式 API のアクセストークンが必要なので、秘密の値として登録しておく（値は画面に出ない）:
+   ```
+   npx wrangler secret put SUZURI_TOKEN
+   ```
 2. `docs/config.js` の URL を 1 の URL に書き換える。
 3. GitHub に push し、リポジトリの Settings → Pages で `main` ブランチの `/docs` を公開する。
 

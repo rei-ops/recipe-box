@@ -84,7 +84,7 @@ export async function handleLine(author, json) {
 /* ---------- SUZURI ----------
    公式 API（https://suzuri.jp/api/v1/products?userName=...）はアクセストークンが必要。
    トークンは Worker の秘密の値 SUZURI_TOKEN に入れておく（npx wrangler secret put SUZURI_TOKEN）。
-   グッズ（Tシャツ・ステッカー…）ごとに1件ずつ返ってくるので、デザイン（material）ごとにまとめる */
+   グッズ（Tシャツ・ステッカー…）ごとに1件ずつ返ってくるので、デザイン（material）ごとにまとめ、goods にグッズを並べる */
 export function groupSuzuri(products) {
   const byMat = new Map();
   for (const p of products || []) {
@@ -100,7 +100,14 @@ export function groupSuzuri(products) {
       date: (mat.createdAt || p.createdAt || '').slice(0, 10),
       goods: [],
     };
-    if (itemName && !g.goods.includes(itemName)) g.goods.push(itemName);
+    // グッズ（コップ・Tシャツ…）を1つずつ：名前・画像・ページ・値段（税こみ。わからなければ null）
+    if (!g.goods.some(x => x.id === `suzuri-p${p.id}`)) g.goods.push({
+      id: `suzuri-p${p.id}`,
+      name: itemName || p.title || 'グッズ',
+      img: p.sampleImageUrl || p.imageUrl || '',
+      url: p.sampleUrl || p.url || '',
+      price: p.priceWithTax ?? p.price ?? null,
+    });
     if (!g.img) g.img = p.sampleImageUrl || p.imageUrl || '';
     if (!g.url) g.url = p.sampleUrl || p.url || '';
     byMat.set(key, g);

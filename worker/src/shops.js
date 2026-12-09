@@ -40,6 +40,26 @@ export function parseLineAuthor(html) {
   return { items, total };
 }
 
+/* スタンプの番号から、1つずつ情報を読む（作者ページが読めないとき用）
+   LINE の画像置き場（stickershop.line-scdn.net）にある productInfo.meta（JSON）にタイトルがある。画像置き場は国で断られない */
+export async function handleLineIds(idsText, json) {
+  const ids = [...new Set(String(idsText || '').split(',').map(x => x.trim()).filter(x => /^\d{1,12}$/.test(x)))].slice(0, 100);
+  if (!ids.length) return json({ error: 'スタンプの番号が正しくありません' }, 400);
+  const items = await Promise.all(ids.map(async id => {
+    let title = '';
+    try {
+      const r = await fetch(`https://stickershop.line-scdn.net/stickershop/v1/product/${id}/android/productInfo.meta`, { cf: { cacheTtl: 86400 } });
+      if (r.ok) { const m = await r.json(); title = m.title?.ja || m.title?.en || Object.values(m.title || {})[0] || ''; }
+    } catch {}
+    return {
+      id: `line-${id}`, kind: 'LINEスタンプ', title: title || `スタンプ ${id}`,
+      img: `https://stickershop.line-scdn.net/stickershop/v1/product/${id}/LINEStorePC/main.png`,
+      url: `https://store.line.me/stickershop/product/${id}/ja`,
+    };
+  }));
+  return json({ items, total: items.length }, 200);
+}
+
 export async function handleLine(author, json) {
   if (!/^\d{1,12}$/.test(author || '')) return json({ error: '作者の番号が正しくありません' }, 400);
   const out = [];
@@ -49,7 +69,8 @@ export async function handleLine(author, json) {
       headers: { 'User-Agent': UA_PC, 'Accept': 'text/html', 'Accept-Language': 'ja' },
       cf: { cacheTtl: 1800 },
     });
-    if (res.status === 404 && page === 1) return json({ error: 'LINE STORE で作者のページが見つかりませんでした' }, 404);
+    // 日本向けのスタンプの作者ページは、日本の外から読むと 404（ない）になる。読み取りサーバーは日本の外とみなされることがある
+    if (res.status === 404 && page === 1) return json({ error: 'LINE STORE が作者のページを見せてくれませんでした（日本の外からの読みこみを断っているようです）。スタンプのページのURLを貼る方法をためしてください', geo: true }, 404);
     if (!res.ok) break;
     const r = parseLineAuthor(await res.text());
     if (page === 1) total = r.total;
@@ -91,8 +112,9 @@ export async function handleSuzuri(user, env, json) {
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(user || '')) return json({ error: 'ショップのIDが正しくありません' }, 400);
   if (!env.SUZURI_TOKEN) return json({ error: 'SUZURI のアクセストークンが、読み取りサーバーに設定されていません' }, 501);
   const all = [];
-  for (let offset = 0; offset < 1000; offset += 100) { // 100件ずつ、1000件まで
-    const res = await fetch(`https://suzuri.jp/api/v1/products?userName=${encodeURIComponent(user)}&limit=100&offset=${offset}`, {
+  for (let offset = 0; offset < 1000; offset += 30) { // 30件ずつ、1000件まで
+    // SUZURI の API は1回に30件まで（それより多くたのむと 400 で断られる）
+    const res = await fetch(`https://suzuri.jp/api/v1/products?userName=${encodeURIComponent(user)}&limit=30&offset=${offset}`, {
       headers: { 'Authorization': `Bearer ${env.SUZURI_TOKEN}`, 'Accept': 'application/json', 'User-Agent': UA },
       cf: { cacheTtl: 1800 },
     });
@@ -101,7 +123,7 @@ export async function handleSuzuri(user, env, json) {
     const d = await res.json();
     const list = d.products || [];
     all.push(...list);
-    if (list.length < 100 || d.meta?.hasNext === false) break;
+    if (list.length < 30 || d.meta?.hasNext === false) break;
   }
   return json({ items: groupSuzuri(all), count: all.length }, 200);
 }

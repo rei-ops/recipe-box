@@ -2,11 +2,12 @@
 //   GET /recipe?url=<レシピページ>  → 解析済みレシピ (JSON)
 //   GET /img?url=<画像URL>          → 画像そのもの (アプリ側で縮小して端末に保存)
 //   GET /line-stickers?author=<番号> → LINE STORE の作者のスタンプ一覧 (JSON)
+//   GET /line-stickers?ids=<番号,番号> → スタンプの番号から1つずつ（タイトルは LINE の画像置き場から）
 //   GET /suzuri?user=<ショップID>     → SUZURI のデザイン一覧 (JSON・SUZURI_TOKEN が必要)
 // 生の HTML は返さないので、汎用プロキシとしては使えない。
 
 import { parseRecipe } from './parse.js';
-import { handleLine, handleSuzuri } from './shops.js';
+import { handleLine, handleLineIds, handleSuzuri } from './shops.js';
 
 const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const MAX_HTML = 4 * 1024 * 1024;
@@ -108,7 +109,8 @@ export default {
     // 作品の一覧（URL ではなく、作者の番号・ショップのIDを受けとる）
     try {
       const j = (body, status) => json(body, status, origin);
-      if (pathname === '/line-stickers') return await handleLine(searchParams.get('author'), j);
+      // ?ids=1,2,3 のときはスタンプの番号から1つずつ（作者ページが読めないとき用）
+      if (pathname === '/line-stickers') return searchParams.get('ids') ? await handleLineIds(searchParams.get('ids'), j) : await handleLine(searchParams.get('author'), j);
       if (pathname === '/suzuri') return await handleSuzuri(searchParams.get('user'), env, j);
     } catch (e) {
       return json({ error: '読み込みに失敗しました' }, 502, origin);
